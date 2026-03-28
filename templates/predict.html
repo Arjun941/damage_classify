@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Disaster Damage Classifier</title>
+  <meta name="description" content="AI-powered drone image damage assessment tool. Upload an image to classify damage severity." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:          #0a0f1e;
+      --surface:     #111827;
+      --surface2:    #1a2235;
+      --border:      rgba(255,255,255,0.08);
+      --text:        #f1f5f9;
+      --muted:       #64748b;
+      --accent:      #6366f1;
+      --accent-glow: rgba(99,102,241,0.35);
+
+      --c-nd:  #64748b;
+      --c-low: #22c55e;
+      --c-med: #f59e0b;
+      --c-hi:  #f97316;
+      --c-sev: #ef4444;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated background ──────────────────────────────────────────── */
+    .bg-orbs {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    }
+    .orb {
+      position: absolute; border-radius: 50%; filter: blur(120px);
+      opacity: 0.12; animation: drift 20s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 600px; height: 600px; background: #6366f1; top: -150px; left: -150px; animation-delay: 0s; }
+    .orb-2 { width: 500px; height: 500px; background: #8b5cf6; bottom: -100px; right: -100px; animation-delay: -7s; }
+    .orb-3 { width: 400px; height: 400px; background: #3b82f6; top: 40%; left: 40%; animation-delay: -14s; }
+    @keyframes drift {
+      from { transform: translate(0, 0) scale(1); }
+      to   { transform: translate(40px, 40px) scale(1.1); }
+    }
+
+    /* ── Layout ───────────────────────────────────────────────────────── */
+    .page { position: relative; z-index: 1; max-width: 960px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+    /* ── Header ───────────────────────────────────────────────────────── */
+    header { text-align: center; margin-bottom: 2.5rem; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      background: rgba(99,102,241,0.15); border: 1px solid rgba(99,102,241,0.3);
+      color: #a5b4fc; border-radius: 999px; padding: 0.3rem 0.9rem;
+      font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em;
+      text-transform: uppercase; margin-bottom: 1rem;
+    }
+    .badge::before { content: '●'; font-size: 0.5rem; color: #6366f1; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3rem); font-weight: 800;
+      background: linear-gradient(135deg, #fff 30%, #a5b4fc 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      line-height: 1.15; margin-bottom: 0.75rem;
+    }
+    .subtitle { color: var(--muted); font-size: 1rem; max-width: 500px; margin: 0 auto; line-height: 1.6; }
+
+    /* ── Warning banner ───────────────────────────────────────────────── */
+    .warning-banner {
+      background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+      color: #fca5a5; border-radius: 12px; padding: 1rem 1.25rem;
+      text-align: center; margin-bottom: 2rem; font-size: 0.9rem;
+    }
+
+    /* ── Glass card ───────────────────────────────────────────────────── */
+    .card {
+      background: rgba(17,24,39,0.7);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      padding: 2rem;
+    }
+
+    /* ── Drop zone ────────────────────────────────────────────────────── */
+    #drop-zone {
+      border: 2px dashed rgba(99,102,241,0.4);
+      border-radius: 16px;
+      padding: 3rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      background: rgba(99,102,241,0.03);
+      position: relative;
+    }
+    #drop-zone:hover, #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(99,102,241,0.08);
+      box-shadow: 0 0 30px var(--accent-glow);
+    }
+    .drop-icon {
+      font-size: 3.5rem; margin-bottom: 1rem; display: block;
+      filter: drop-shadow(0 0 12px rgba(99,102,241,0.5));
+    }
+    .drop-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.4rem; }
+    .drop-sub   { color: var(--muted); font-size: 0.875rem; }
+    #file-input { display: none; }
+    .upload-btn {
+      display: inline-block; margin-top: 1.25rem;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff; border: none; border-radius: 10px;
+      padding: 0.6rem 1.5rem; font-size: 0.875rem; font-weight: 600;
+      cursor: pointer; transition: all 0.2s ease;
+      box-shadow: 0 4px 15px rgba(99,102,241,0.3);
+    }
+    .upload-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(99,102,241,0.45); }
+
+    /* ── Two-column layout ────────────────────────────────────────────── */
+    .main-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;
+      margin-top: 1.5rem;
+    }
+    @media (max-width: 680px) { .main-grid { grid-template-columns: 1fr; } }
+
+    /* ── Preview panel ────────────────────────────────────────────────── */
+    .preview-panel {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 16px; overflow: hidden; min-height: 260px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #preview-img {
+      width: 100%; height: 100%; object-fit: cover;
+      max-height: 340px; display: none;
+    }
+    .preview-placeholder { color: var(--muted); font-size: 0.875rem; text-align: center; padding: 2rem; }
+
+    /* ── Results panel ────────────────────────────────────────────────── */
+    .results-panel { display: flex; flex-direction: column; gap: 1rem; }
+
+    .result-label-card {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 16px; padding: 1.5rem; text-align: center;
+      display: none; animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.85); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    .result-icon  { font-size: 2.8rem; margin-bottom: 0.5rem; display: block; }
+    .result-name  { font-size: 1.5rem; font-weight: 800; text-transform: capitalize; letter-spacing: 0.02em; }
+    .result-conf  { color: var(--muted); font-size: 0.85rem; margin-top: 0.25rem; }
+    .result-badge {
+      display: inline-block; padding: 0.25rem 0.85rem; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      margin-top: 0.6rem; border: 1px solid currentColor;
+    }
+
+    /* ── Probability bars ─────────────────────────────────────────────── */
+    .probs-card {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 16px; padding: 1.25rem; display: none;
+    }
+    .probs-title { font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+                   letter-spacing: 0.1em; color: var(--muted); margin-bottom: 1rem; }
+    .prob-row { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+    .prob-row:last-child { margin-bottom: 0; }
+    .prob-label { font-size: 0.8rem; font-weight: 600; width: 80px; flex-shrink: 0; text-transform: capitalize; }
+    .prob-bar-bg {
+      flex: 1; height: 10px; background: rgba(255,255,255,0.06);
+      border-radius: 999px; overflow: hidden;
+    }
+    .prob-bar {
+      height: 100%; border-radius: 999px; width: 0%;
+      transition: width 0.8s cubic-bezier(0.4,0,0.2,1);
+    }
+    .prob-val { font-size: 0.78rem; font-weight: 600; width: 42px; text-align: right; flex-shrink: 0; }
+
+    /* ── Loading spinner ──────────────────────────────────────────────── */
+    .spinner-wrap { display: none; text-align: center; padding: 1.5rem; }
+    .spinner {
+      width: 40px; height: 40px; border: 3px solid rgba(99,102,241,0.2);
+      border-top-color: #6366f1; border-radius: 50%;
+      animation: spin 0.8s linear infinite; margin: 0 auto 0.75rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Error toast ──────────────────────────────────────────────────── */
+    #error-msg {
+      display: none; background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.3); color: #fca5a5;
+      border-radius: 12px; padding: 0.9rem 1.25rem; font-size: 0.875rem;
+      margin-top: 1rem; animation: popIn 0.3s ease;
+    }
+
+    /* ── History ──────────────────────────────────────────────────────── */
+    .history-section { margin-top: 2rem; }
+    .section-title {
+      font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.1em; color: var(--muted); margin-bottom: 1rem;
+    }
+    #history-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1rem;
+    }
+    .hist-item {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden; cursor: pointer;
+      transition: all 0.2s ease; animation: popIn 0.4s ease;
+    }
+    .hist-item:hover { border-color: var(--accent); transform: translateY(-3px);
+                       box-shadow: 0 8px 20px rgba(0,0,0,0.3); }
+    .hist-img { width: 100%; height: 90px; object-fit: cover; }
+    .hist-label {
+      padding: 0.5rem 0.6rem; font-size: 0.72rem; font-weight: 700;
+      text-transform: capitalize; border-top: 2px solid transparent;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .hist-conf { opacity: 0.7; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="bg-orbs">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <main class="page">
+    <!-- Header -->
+    <header>
+      <div class="badge">AI Damage Assessment</div>
+      <h1>Disaster Damage Classifier</h1>
+      <p class="subtitle">Upload a drone image to instantly classify structural damage severity using our fine-tuned MobileNetV2 model.</p>
+    </header>
+
+    {% if not model_ready %}
+    <div class="warning-banner">
+      ⚠️ Model not found. Please run <code>python train.py</code> first to train the classifier.
+    </div>
+    {% endif %}
+
+    <!-- Upload Card -->
+    <div class="card">
+      <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <span class="drop-icon">🛰️</span>
+        <p class="drop-title">Drop a drone image here</p>
+        <p class="drop-sub">JPG, PNG, WebP, BMP supported · Max 16 MB</p>
+        <label class="upload-btn" onclick="event.stopPropagation(); document.getElementById('file-input').click()">
+          Choose Image
+        </label>
+        <input type="file" id="file-input" accept="image/*" />
+      </div>
+
+      <!-- Spinner -->
+      <div class="spinner-wrap" id="spinner">
+        <div class="spinner"></div>
+        <p style="color:var(--muted);font-size:0.85rem;">Analysing image…</p>
+      </div>
+
+      <!-- Error -->
+      <div id="error-msg"></div>
+
+      <!-- Results -->
+      <div class="main-grid" id="results-grid">
+        <!-- Image preview -->
+        <div class="preview-panel" id="preview-panel">
+          <div class="preview-placeholder">📷 Image preview will appear here</div>
+          <img id="preview-img" alt="Uploaded drone image" />
+        </div>
+
+        <!-- Prediction -->
+        <div class="results-panel">
+          <div class="result-label-card" id="label-card">
+            <span class="result-icon" id="res-icon"></span>
+            <div class="result-name" id="res-name"></div>
+            <div class="result-conf" id="res-conf"></div>
+            <span class="result-badge" id="res-badge"></span>
+          </div>
+
+          <div class="probs-card" id="probs-card">
+            <div class="probs-title">Class Probabilities</div>
+            <div id="probs-container"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="history-section" id="history-section" style="display:none">
+      <p class="section-title">Recent Predictions</p>
+      <div id="history-grid"></div>
+    </div>
+  </main>
+
+  <script>
+    const CLASS_COLORS = {{ colors | tojson }};
+    const CLASS_ICONS  = {
+      no_damage: '🟢', low: '🟡', medium: '🟠', high: '🔴', severe: '⛔'
+    };
+    const SEVERITY_LABELS = {
+      no_damage: 'No Damage', low: 'Low Damage', medium: 'Medium Damage',
+      high: 'High Damage', severe: 'Severe Damage'
+    };
+
+    const dropZone   = document.getElementById('drop-zone');
+    const fileInput  = document.getElementById('file-input');
+    const spinner    = document.getElementById('spinner');
+    const errorMsg   = document.getElementById('error-msg');
+    const labelCard  = document.getElementById('label-card');
+    const probsCard  = document.getElementById('probs-card');
+    const previewImg = document.getElementById('preview-img');
+    const previewPanel = document.getElementById('preview-panel');
+    const historySection = document.getElementById('history-section');
+    const historyGrid    = document.getElementById('history-grid');
+    const MAX_HISTORY    = 8;
+
+    // ── Drag & Drop ───────────────────────────────────────────────────────
+    dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    });
+
+    // ── File Handler ──────────────────────────────────────────────────────
+    function handleFile(file) {
+      if (!file.type.startsWith('image/')) {
+        showError('Please upload an image file (JPG, PNG, etc.)');
+        return;
+      }
+      // Show local preview immediately
+      const reader = new FileReader();
+      reader.onload = e => {
+        previewImg.src = e.target.result;
+        previewImg.style.display = 'block';
+        document.querySelector('.preview-placeholder').style.display = 'none';
+      };
+      reader.readAsDataURL(file);
+
+      uploadAndPredict(file);
+    }
+
+    // ── Upload & Predict ──────────────────────────────────────────────────
+    async function uploadAndPredict(file) {
+      hideResults();
+      showSpinner(true);
+      clearError();
+
+      const formData = new FormData();
+      formData.append('image', file);
+
+      try {
+        const resp = await fetch('/predict', { method: 'POST', body: formData });
+        const data = await resp.json();
+        if (!resp.ok || data.error) { showError(data.error || 'Prediction failed'); return; }
+        showResults(data);
+        addToHistory(data, previewImg.src);
+      } catch (e) {
+        showError('Network error: ' + e.message);
+      } finally {
+        showSpinner(false);
+      }
+    }
+
+    // ── Show Results ──────────────────────────────────────────────────────
+    function showResults(data) {
+      const color = CLASS_COLORS[data.label] || '#6366f1';
+      const icon  = CLASS_ICONS[data.label]  || '❓';
+
+      document.getElementById('res-icon').textContent = icon;
+      document.getElementById('res-name').textContent = SEVERITY_LABELS[data.label] || data.label;
+      document.getElementById('res-conf').textContent = `Confidence: ${data.confidence}%`;
+
+      const badge = document.getElementById('res-badge');
+      badge.textContent = data.label.replace('_', ' ').toUpperCase();
+      badge.style.color = color;
+      badge.style.borderColor = color;
+      badge.style.background = color + '18';
+
+      labelCard.style.borderColor = color;
+      labelCard.style.boxShadow   = `0 0 30px ${color}25`;
+      labelCard.style.display = 'block';
+
+      // Probability bars
+      const container = document.getElementById('probs-container');
+      container.innerHTML = '';
+      data.probabilities.forEach(p => {
+        const row = document.createElement('div');
+        row.className = 'prob-row';
+        row.innerHTML = `
+          <span class="prob-label" style="color:${p.color}">${p.class.replace('_',' ')}</span>
+          <div class="prob-bar-bg">
+            <div class="prob-bar" id="bar-${p.class}" style="background:${p.color}"></div>
+          </div>
+          <span class="prob-val" style="color:${p.color}">${p.prob}%</span>
+        `;
+        container.appendChild(row);
+      });
+      probsCard.style.display = 'block';
+
+      // Animate bars after paint
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        data.probabilities.forEach(p => {
+          const bar = document.getElementById(`bar-${p.class}`);
+          if (bar) bar.style.width = p.prob + '%';
+        });
+      }));
+    }
+
+    // ── History ────────────────────────────────────────────────────────────
+    function addToHistory(data, imgSrc) {
+      const color = CLASS_COLORS[data.label] || '#6366f1';
+      const item  = document.createElement('div');
+      item.className = 'hist-item';
+      item.title = `${SEVERITY_LABELS[data.label]} — ${data.confidence}%`;
+      item.innerHTML = `
+        <img class="hist-img" src="${imgSrc}" alt="history" loading="lazy" />
+        <div class="hist-label" style="border-color:${color};color:${color}">
+          <span>${data.label.replace('_',' ')}</span>
+          <span class="hist-conf">${data.confidence}%</span>
+        </div>
+      `;
+      item.onclick = () => {
+        previewImg.src = imgSrc;
+        previewImg.style.display = 'block';
+        showResults(data);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      if (historyGrid.children.length >= MAX_HISTORY) {
+        historyGrid.removeChild(historyGrid.lastChild);
+      }
+      historyGrid.insertBefore(item, historyGrid.firstChild);
+      historySection.style.display = 'block';
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────────────
+    function hideResults() {
+      labelCard.style.display = 'none';
+      probsCard.style.display = 'none';
+    }
+    function showSpinner(v) { spinner.style.display = v ? 'block' : 'none'; }
+    function showError(msg) { errorMsg.textContent = '⚠️  ' + msg; errorMsg.style.display = 'block'; }
+    function clearError()   { errorMsg.style.display = 'none'; }
+  </script>
+</body>
+</html>
