@@ -1,0 +1,16 @@
+{
+  "class_names": [
+    "no_damage",
+    "low",
+    "medium",
+    "high",
+    "severe"
+  ],
+  "class_to_idx": {
+    "no_damage": 0,
+    "low": 1,
+    "medium": 2,
+    "high": 3,
+    "severe": 4
+  }
+}
